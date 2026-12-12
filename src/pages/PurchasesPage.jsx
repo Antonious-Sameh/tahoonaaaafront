@@ -16,6 +16,7 @@ import * as suppliersApi from '@/services/api/suppliers';
 import * as productsApi from '@/services/api/products';
 import * as purchasesApi from '@/services/api/purchases';
 import { inp, btn, btnOutline } from '@/components/shop/styles';
+import { sanitizeQtyText, qtyTextToNumber, roundQty, lineTotal } from '@/lib/quantity';
 
 // Same reasoning as PosPage.jsx's product/customer pickers: the grid loads
 // page by page as it's scrolled (see useInfiniteList) rather than one fixed
@@ -45,14 +46,6 @@ const decimalTextToNumber = (text) => {
   const n = parseFloat(text);
   return Number.isNaN(n) ? 0 : n;
 };
-
-// Purchase quantities are always whole units, and — unlike POS's +/- cart
-// stepper — often need to be typed directly (a purchase line is commonly
-// dozens or hundreds of units), so this stays a free-text field rather than
-// switching to POS's stepper: same "never force to 0 while typing, no
-// cursor jump" principle as sanitizeDecimalText, just digits only.
-const sanitizeIntegerText = (raw) => String(raw).replace(/[^0-9]/g, '');
-const integerTextToNumber = (text) => (text === '' ? 0 : parseInt(text, 10) || 0);
 
 const newIdempotencyKey = () => (
   typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `pur-${Date.now()}-${Math.random().toString(36).slice(2)}`
@@ -137,7 +130,7 @@ export function PurchasesPage() {
   // total is. `discount` is clamped here ONLY for what's displayed/sent as
   // the running total preview, never on the input's own text (see below),
   // so the field itself always shows exactly what was typed.
-  const subtotal = lines.reduce((s, l) => s + (Number(l.price) || 0) * (Number(l.quantity) || 0), 0);
+  const subtotal = lines.reduce((s, l) => s + lineTotal(l.price, l.quantity), 0);
   const discount = decimalTextToNumber(discountText);
   const discountExceedsSubtotal = discount > subtotal;
   const total = Math.max(0, subtotal - Math.min(discount, subtotal));
@@ -146,7 +139,7 @@ export function PurchasesPage() {
 
   const addLine = (p) => {
     if (lines.some((l) => l.productId === p._id)) {
-      setLines((prev) => prev.map((l) => (l.productId === p._id ? { ...l, quantity: l.quantity + 1, quantityText: String(l.quantity + 1) } : l)));
+      setLines((prev) => prev.map((l) => (l.productId === p._id ? { ...l, quantity: roundQty(l.quantity + 1), quantityText: String(roundQty(l.quantity + 1)) } : l)));
       return;
     }
     setLines((prev) => [
@@ -163,12 +156,11 @@ export function PurchasesPage() {
     ]);
   };
 
-  // Editable purchase quantity per line — free-text (see
-  // sanitizeIntegerText above for why, unlike POS's cart stepper).
+  // Editable purchase quantity per line — free-text (decimal quantities allowed, up to 3 places).
   const updateQuantity = (id, raw) => {
-    const text = sanitizeIntegerText(raw);
+    const text = sanitizeQtyText(raw);
     setLines((prev) => prev.map((l) => (
-      l.productId === id ? { ...l, quantity: integerTextToNumber(text), quantityText: text } : l
+      l.productId === id ? { ...l, quantity: qtyTextToNumber(text), quantityText: text } : l
     )));
   };
 
@@ -347,7 +339,7 @@ export function PurchasesPage() {
                   </div>
                   <input
                     type="text"
-                    inputMode="numeric"
+                    inputMode="decimal"
                     autoComplete="off"
                     title="الكمية"
                     className="h-8 w-16 rounded border border-border bg-card px-1.5 text-center text-sm font-bold font-mono outline-none transition-shadow focus:border-ring focus:ring-2 focus:ring-ring/20"
@@ -355,7 +347,7 @@ export function PurchasesPage() {
                     onChange={(e) => updateQuantity(l.productId, e.target.value)}
                   />
                   <div className="w-20 text-end text-sm font-bold text-foreground">
-                    {fmtMoney((Number(l.price) || 0) * (Number(l.quantity) || 0))}
+                    {fmtMoney(lineTotal(l.price, l.quantity))}
                   </div>
                   <button onClick={() => removeLine(l.productId)} className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-red-50 hover:text-destructive">
                     <Trash2 size={13} />
@@ -518,4 +510,4 @@ export function PurchasesPage() {
   );
 }
 
-export default PurchasesPage;
+export default PurchasesPage;

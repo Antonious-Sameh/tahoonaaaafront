@@ -1,4 +1,5 @@
 import { fmtMoney, fmtDate, fmtTime, PAYMENT_LABELS } from '@/lib/formatters';
+import { lineTotal } from '@/lib/quantity';
 
 export function InvoiceView({ sale, customer, settings }) {
   if (!sale) return null;
@@ -80,7 +81,7 @@ export function InvoiceView({ sale, customer, settings }) {
                   ×{i.quantity}
                 </span>
                 <span className="w-16 text-end font-bold text-slate-900 font-mono text-[13px]">
-                  {fmtMoney(i.price * i.quantity)}
+                  {fmtMoney(lineTotal(i.price, i.quantity))}
                 </span>
               </div>
             </div>
@@ -151,4 +152,4 @@ export function InvoiceView({ sale, customer, settings }) {
   );
 }
 
-export default InvoiceView;
+export default InvoiceView;

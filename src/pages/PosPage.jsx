@@ -4,6 +4,7 @@ import { Minus, Plus, Trash2, Printer, Share2, Search, PackagePlus, Pencil, Load
 import { toast } from 'sonner';
 import { useSettings } from '@/context/SettingsContext';
 import { fmtMoney } from '@/lib/formatters';
+import { sanitizeQtyText, qtyTextToNumber, roundQty, lineTotal, fmtQty } from '@/lib/quantity';
 import { Field } from '@/components/shop/Field';
 import { Empty } from '@/components/shop/Empty';
 import { Badge } from '@/components/shop/Badge';
@@ -150,7 +151,16 @@ export function PosPage() {
   // total is. `discount` is clamped here ONLY for what's displayed/sent as
   // the running total preview, never on the input's own text (see below),
   // so the field itself always shows exactly what was typed.
-  const subtotal = cart.reduce((s, i) => s + i.price * i.quantity, 0);
+  const subtotal = cart.reduce((s, i) => s + lineTotal(i.price, i.quantity), 0);
+  const stockOf = (id) => products.find((p) => p._id === id)?.quantity;
+  // A line is invalid while its quantity is empty/0 or above what is in stock.
+  const lineError = (i) => {
+    if (!(i.quantity > 0)) return 'أدخل كمية أكبر من صفر';
+    const stock = stockOf(i.productId);
+    if (stock !== undefined && i.quantity > roundQty(stock)) return `المتاح ${fmtQty(stock)} فقط`;
+    return '';
+  };
+  const hasLineError = cart.some((i) => lineError(i));
   const discount = decimalTextToNumber(discountText);
   const discountExceedsSubtotal = discount > subtotal;
   const total = Math.max(0, subtotal - Math.min(discount, subtotal));
@@ -162,20 +172,28 @@ export function PosPage() {
     setCart((prev) => {
       const ex = prev.find((i) => i.productId === p._id);
       if (ex) {
-        if (ex.quantity >= p.quantity) { toast.warning(`الكمية المتاحة من "${p.name}" هي ${p.quantity} فقط`); return prev; }
-        return prev.map((i) => (i.productId === p._id ? { ...i, quantity: i.quantity + 1 } : i));
+        if (roundQty(ex.quantity + 1) > roundQty(p.quantity)) { toast.warning(`الكمية المتاحة من "${p.name}" هي ${fmtQty(p.quantity)} فقط`); return prev; }
+        const q = roundQty(ex.quantity + 1);
+        return prev.map((i) => (i.productId === p._id ? { ...i, quantity: q, quantityText: String(q) } : i));
       }
-      return [...prev, { productId: p._id, name: p.name, code: p.code, price: p.salePrice, priceText: String(p.salePrice), quantity: 1 }];
+      return [...prev, { productId: p._id, name: p.name, code: p.code, price: p.salePrice, priceText: String(p.salePrice), quantity: 1, quantityText: '1' }];
     });
   };
   const changeQty = (id, delta) => setCart((prev) => prev.map((i) => {
     if (i.productId !== id) return i;
     const product = products.find((p) => p._id === id);
-    const next = i.quantity + delta;
-    if (next < 1) return i;
-    if (product && next > product.quantity) { toast.warning('وصلت للحد الأقصى المتاح من المخزون'); return i; }
-    return { ...i, quantity: next };
+    // +/- move by one whole unit; an in-between amount (3.5) steps to 4.5 / 2.5.
+    const next = roundQty(i.quantity + delta);
+    if (next <= 0) return i;
+    if (product && next > roundQty(product.quantity)) { toast.warning('وصلت للحد الأقصى المتاح من المخزون'); return i; }
+    return { ...i, quantity: next, quantityText: String(next) };
   }));
+  // Free decimal typing: the text is kept exactly as typed ("3.", ".5", ""),
+  // the numeric quantity is derived from it and the line total follows.
+  const changeQtyText = (id, raw) => {
+    const text = sanitizeQtyText(raw);
+    setCart((prev) => prev.map((i) => (i.productId === id ? { ...i, quantity: qtyTextToNumber(text), quantityText: text } : i)));
+  };
   const removeItem = (id) => setCart((prev) => prev.filter((i) => i.productId !== id));
 
   // Editable sale price — applies to this transaction's line only, never to
@@ -230,6 +248,8 @@ export function PosPage() {
 
   const handleComplete = async () => {
     if (cart.length === 0) { toast.error('الفاتورة فارغة، أضف منتجات أولاً'); return; }
+    const bad = cart.find((i) => lineError(i));
+    if (bad) { toast.error(`${bad.name}: ${lineError(bad)}`); return; }
     if (discount < 0) { toast.error('قيمة الخصم غير صحيحة'); return; }
     if (discountExceedsSubtotal) { toast.error('الخصم أكبر من إجمالي الفاتورة'); return; }
     setCompleting(true);
@@ -328,17 +348,27 @@ export function PosPage() {
                         <span className="text-[10px] text-muted-foreground line-through">{fmtMoney(basePrice)}</span>
                       )}
                     </div>
+                    {lineError(i) && <p data-testid="qty-error" className="mt-0.5 text-[11px] font-semibold text-destructive">{lineError(i)}</p>}
                   </div>
                   <div className="flex items-center gap-1">
                     <button onClick={() => changeQty(i.productId, -1)} className="flex h-6 w-6 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:bg-muted">
                       <Minus size={12} />
                     </button>
-                    <span className="w-7 text-center text-sm font-bold">{i.quantity}</span>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      aria-label="الكمية"
+                      data-testid="qty-input"
+                      className={`h-6 w-14 rounded border bg-card px-1 text-center text-sm font-bold outline-none focus:ring-2 focus:ring-ring/20 ${lineError(i) ? 'border-destructive' : 'border-border focus:border-ring'}`}
+                      value={i.quantityText ?? String(i.quantity)}
+                      onChange={(e) => changeQtyText(i.productId, e.target.value)}
+                    />
                     <button onClick={() => changeQty(i.productId, 1)} className="flex h-6 w-6 items-center justify-center rounded border border-border text-muted-foreground transition-colors hover:bg-muted">
                       <Plus size={12} />
                     </button>
                   </div>
-                  <div className="w-20 text-end text-sm font-bold text-foreground">{fmtMoney(i.price * i.quantity)}</div>
+                  <div className="w-20 text-end text-sm font-bold text-foreground">{fmtMoney(lineTotal(i.price, i.quantity))}</div>
                   <button onClick={() => removeItem(i.productId)} className="flex h-6 w-6 items-center justify-center rounded text-muted-foreground transition-colors hover:bg-red-50 hover:text-destructive">
                     <Trash2 size={13} />
                   </button>
@@ -429,7 +459,7 @@ export function PosPage() {
 
           <button
             onClick={handleComplete}
-            disabled={cart.length === 0 || completing || discountExceedsSubtotal}
+            disabled={cart.length === 0 || completing || discountExceedsSubtotal || hasLineError}
             className={`${btn} h-11 w-full text-base`}
           >
             {completing && <Loader2 size={16} className="animate-spin" />} إتمام البيع
@@ -479,8 +509,8 @@ export function PosPage() {
                   {p.quantity <= 0
                     ? <Badge tone="red">نافذ</Badge>
                     : p.quantity <= p.minQuantity
-                      ? <Badge tone="amber">{p.quantity}</Badge>
-                      : <Badge tone="green">{p.quantity}</Badge>
+                      ? <Badge tone="amber">{fmtQty(p.quantity)}</Badge>
+                      : <Badge tone="green">{fmtQty(p.quantity)}</Badge>
                   }
                 </div>
                 <div className="mt-2 text-sm font-medium leading-tight text-foreground">{p.name}</div>
@@ -522,4 +552,4 @@ export function PosPage() {
   );
 }
 
-export default PosPage;
+export default PosPage;

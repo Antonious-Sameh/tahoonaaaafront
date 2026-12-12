@@ -17,6 +17,7 @@ import { useApiList } from '@/hooks/useApiList';
 import * as productsApi from '@/services/api/products';
 import * as settingsApi from '@/services/api/settings';
 import { inp, btn, btnOutline, thCls, tdCls } from '@/components/shop/styles';
+import { roundQty, lineTotal } from '@/lib/quantity';
 
 const emptyProduct = {
   name: '',
@@ -112,7 +113,7 @@ export function InventoryPage() {
       image: form.image,
       purchasePrice: Math.max(0, Number(form.purchasePrice) || 0),
       salePrice: Math.max(0, Number(form.salePrice) || 0),
-      quantity: Math.max(0, Number(form.quantity) || 0),
+      quantity: Math.max(0, roundQty(form.quantity)),
       minQuantity: Math.max(0, Number(form.minQuantity) || 0),
     };
 
@@ -295,7 +296,7 @@ export function InventoryPage() {
               const qty = Number(p.quantity) || 0;
               const min = Number(p.minQuantity) || 0;
               const unitProfit = (Number(p.salePrice) || 0) - (Number(p.purchasePrice) || 0);
-              const totalValue = qty * (Number(p.purchasePrice) || 0);
+              const totalValue = lineTotal(p.purchasePrice, qty);
 
               return (
                 <tr key={p._id} className="border-b border-border last:border-0 hover:bg-muted/30">
@@ -419,6 +420,7 @@ export function InventoryPage() {
               <input
                 type="number"
                 min="0"
+                step="any"
                 className={inp}
                 value={form.quantity}
                 onChange={(e) => setForm({ ...form, quantity: e.target.value })}
@@ -428,6 +430,7 @@ export function InventoryPage() {
               <input
                 type="number"
                 min="0"
+                step="any"
                 className={inp}
                 value={form.minQuantity}
                 onChange={(e) => setForm({ ...form, minQuantity: e.target.value })}
@@ -500,4 +503,4 @@ export function InventoryPage() {
   );
 }
 
-export default InventoryPage;
+export default InventoryPage;

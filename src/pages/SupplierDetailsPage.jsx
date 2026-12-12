@@ -19,6 +19,7 @@ import * as supplierCreditReceiptsApi from '@/services/api/supplierCreditReceipt
 import * as purchaseReturnsApi from '@/services/api/purchaseReturns';
 import * as customerDebtTransfersApi from '@/services/api/customerDebtTransfers';
 import { inp, btn, btnOutline, thCls, tdCls } from '@/components/shop/styles';
+import { sanitizeQtyText, qtyTextToNumber, roundQty, lineTotal } from '@/lib/quantity';
 
 // See CustomerDetailsPage's note on the same limit: one call at the
 // backend's max page size instead of adding pagination UI to this page. A
@@ -47,8 +48,6 @@ const decimalTextToNumber = (text) => {
 // Return quantities are always whole units — same "never force to 0 while
 // typing, no cursor jump" principle as sanitizeDecimalText, just digits only
 // (no decimal point) since you can't return a fractional item.
-const sanitizeIntegerText = (raw) => String(raw).replace(/[^0-9]/g, '');
-const integerTextToNumber = (text) => (text === '' ? 0 : parseInt(text, 10) || 0);
 
 // One id per return ATTEMPT (not per keystroke/render) — generated when the
 // person opens the confirm step for a given purchase invoice, and reused if
@@ -313,8 +312,8 @@ export function SupplierDetailsPage() {
   // typo on one line never silently blocks or corrupts another.
   const returnLines = (returnable?.items || [])
     .map((it) => {
-      const qty = integerTextToNumber(returnQtyText[it.productId] || '');
-      return { ...it, quantity: qty, exceedsAvailable: qty > it.availableToReturn, amount: qty * (it.effectiveUnitPrice ?? it.originalUnitPrice) };
+      const qty = qtyTextToNumber(returnQtyText[it.productId] || '');
+      return { ...it, quantity: qty, exceedsAvailable: qty > it.availableToReturn, amount: lineTotal(it.effectiveUnitPrice ?? it.originalUnitPrice, qty) };
     })
     .filter((l) => l.quantity > 0);
 
@@ -942,12 +941,12 @@ export function SupplierDetailsPage() {
                         <td className={tdCls}>
                           <input
                             type="text"
-                            inputMode="numeric"
+                            inputMode="decimal"
                             autoComplete="off"
                             disabled={it.availableToReturn === 0}
                             className={`h-9 w-20 rounded-lg border bg-background px-2 font-mono text-sm ${exceeds ? 'border-destructive' : 'border-border'}`}
                             value={qtyText}
-                            onChange={(e) => setReturnQtyText((prev) => ({ ...prev, [it.productId]: sanitizeIntegerText(e.target.value) }))}
+                            onChange={(e) => setReturnQtyText((prev) => ({ ...prev, [it.productId]: sanitizeQtyText(e.target.value) }))}
                             placeholder="0"
                           />
                         </td>
