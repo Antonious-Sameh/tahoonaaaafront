@@ -124,7 +124,11 @@ export function CustomersPage() {
                   <td className={tdCls}>
                     {t.remaining > 0
                       ? <span className="font-semibold text-destructive">{fmtMoney(t.remaining)}</span>
-                      : <span className="text-muted-foreground">—</span>
+                      : t.creditOwed > 0
+                        // The shop owes this customer (e.g. an advance larger than what they owed) —
+                        // never shown as a settled "—" (remaining and creditOwed are mutually exclusive).
+                        ? <span className="font-semibold text-emerald-700" title="رصيد دائن للعميل عند المحل">مستحق له: {fmtMoney(t.creditOwed)}</span>
+                        : <span className="text-muted-foreground">—</span>
                     }
                   </td>
                   <td className={`${tdCls} text-muted-foreground`}>{t.lastPurchase ? fmtDate(t.lastPurchase) : '—'}</td>

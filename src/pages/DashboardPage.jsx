@@ -41,6 +41,9 @@ export function DashboardPage() {
   // What suppliers owe the shop (e.g. debt transferred onto a supplier) — the
   // opposite direction from suppDebt, shown only when there is any.
   const [suppCredit, setSuppCredit] = useState(0);
+  // What the shop owes customers (e.g. an advance larger than their debt) — the opposite
+  // direction from custDebt, shown only when there is any. Never mixed into custDebt.
+  const [custCredit, setCustCredit] = useState(0);
   const [lowStock, setLowStock] = useState([]);
   const [loadingStats, setLoadingStats] = useState(true);
 
@@ -90,7 +93,10 @@ export function DashboardPage() {
         if (salesR.status === 'fulfilled') setTodaySalesTotal(salesR.value.data.grossSales);
         if (purchasesR.status === 'fulfilled') setTodayPurchasesTotal(purchasesR.value.data.total);
         if (expensesR.status === 'fulfilled') setTodayExpensesTotal(expensesR.value.data.todayTotal);
-        if (custR.status === 'fulfilled') setCustDebt(custR.value.data.totalOutstanding);
+        if (custR.status === 'fulfilled') {
+          setCustDebt(custR.value.data.totalOutstanding);
+          setCustCredit(custR.value.data.totalCreditOwed || 0);
+        }
         if (suppR.status === 'fulfilled') {
           setSuppDebt(suppR.value.data.totalOutstanding);
           setSuppCredit(suppR.value.data.totalCreditOwed || 0);
@@ -150,6 +156,9 @@ export function DashboardPage() {
         <Stat title="مشتريات اليوم" value={loadingStats ? '—' : fmtMoney(todayPurchasesTotal)} icon={ShoppingBag} tone="bg-violet-100 text-violet-700" />
         <Stat title="مصروفات اليوم" value={loadingStats ? '—' : fmtMoney(todayExpensesTotal)} icon={Receipt} tone="bg-red-100 text-red-700" />
         <Stat title="مستحقات العملاء" value={loadingStats ? '—' : fmtMoney(custDebt)} icon={Users} tone="bg-amber-100 text-amber-700" />
+        {!loadingStats && custCredit > 0 && (
+          <Stat title="مستحق للعملاء" value={fmtMoney(custCredit)} icon={Users} tone="bg-emerald-100 text-emerald-700" />
+        )}
         <Stat title="مستحقات الموردين" value={loadingStats ? '—' : fmtMoney(suppDebt)} icon={Truck} tone="bg-orange-100 text-orange-700" />
         {!loadingStats && suppCredit > 0 && (
           <Stat title="مستحق من الموردين" value={fmtMoney(suppCredit)} icon={Truck} tone="bg-emerald-100 text-emerald-700" />

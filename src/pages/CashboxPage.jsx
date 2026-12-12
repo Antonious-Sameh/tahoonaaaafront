@@ -210,7 +210,7 @@ export function CashboxPage() {
                       : t.refType === 'supplier_credit_receipt'
                       ? 'استلام مستحق من مورد'
                       : t.refType === 'customer_loan'
-                      ? 'سلفة لعميل'
+                      ? (t.type === 'in' ? 'سلفة من عميل' : 'سلفة لعميل')
                       : 'حركة يدوية'}
                   </span>
                 </td>

@@ -129,6 +129,7 @@ export function ReportsPage() {
     if (tab === 'customers' && customersReport) return [
       ['عدد العملاء', fmtNum(customersReport.count)],
       ['إجمالي الأرصدة المستحقة', fmtMoney(customersReport.totalOutstanding)],
+      ...(customersReport.totalCreditOwed > 0 ? [['إجمالي المستحق للعملاء', fmtMoney(customersReport.totalCreditOwed)]] : []),
       ...(customersReport.totalSettlements > 0 ? [['إجمالي الخصومات/التسويات', fmtMoney(customersReport.totalSettlements)]] : []),
     ];
     if (tab === 'suppliers' && suppliersReport) return [
@@ -162,7 +163,7 @@ export function ReportsPage() {
       return {
         title: 'أعلى العملاء شراءً',
         headers: ['العميل', 'إجمالي المشتريات', 'المدفوع', 'المتبقي'],
-        rows: customersReport.topCustomers.map((c) => [c.name, fmtMoney(c.total), fmtMoney(c.paid), c.remaining > 0 ? fmtMoney(c.remaining) : '—']),
+        rows: customersReport.topCustomers.map((c) => [c.name, fmtMoney(c.total), fmtMoney(c.paid), c.remaining > 0 ? fmtMoney(c.remaining) : c.creditOwed > 0 ? `مستحق له: ${fmtMoney(c.creditOwed)}` : '—']),
       };
     }
     if (tab === 'suppliers' && suppliersReport?.topSuppliers?.length) {
@@ -346,10 +347,15 @@ export function ReportsPage() {
       {tab === 'customers' && (
         loading && !customersReport ? <Loading /> : customersReport && (
         <div className="grid gap-4">
-          <div className={`grid grid-cols-2 gap-3 ${customersReport.totalSettlements > 0 ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
+          <div className={`grid grid-cols-2 gap-3 ${(customersReport.totalSettlements > 0 ? 1 : 0) + (customersReport.totalCreditOwed > 0 ? 1 : 0) === 2 ? 'md:grid-cols-5' : (customersReport.totalSettlements > 0 || customersReport.totalCreditOwed > 0) ? 'md:grid-cols-4' : 'md:grid-cols-3'}`}>
             <Stat title="عدد العملاء" value={fmtNum(customersReport.count)} icon={Users} tone="bg-blue-100 text-blue-700" />
             <Stat title="إجمالي الأرصدة المستحقة" value={fmtMoney(customersReport.totalOutstanding)} icon={AlertTriangle} tone="bg-red-100 text-red-700" />
             <Stat title="عملاء عليهم أرصدة" value={fmtNum(customersReport.withBalanceCount)} icon={Users} tone="bg-amber-100 text-amber-700" />
+            {customersReport.totalCreditOwed > 0 && (
+              // The opposite direction (the shop owes these customers). A customer is in exactly ONE of the two
+              // buckets (remaining > 0 XOR creditOwed > 0), so the two totals never include the same amount.
+              <Stat title="إجمالي المستحق للعملاء" value={fmtMoney(customersReport.totalCreditOwed)} icon={Wallet} tone="bg-emerald-100 text-emerald-700" />
+            )}
             {customersReport.totalSettlements > 0 && (
               <Stat title="إجمالي الخصومات/التسويات" value={fmtMoney(customersReport.totalSettlements)} icon={Wallet} tone="bg-amber-100 text-amber-700" />
             )}
@@ -359,7 +365,7 @@ export function ReportsPage() {
             {customersReport.topCustomers.length === 0 ? <Empty text="لا يوجد عملاء" /> : (
               <table className="w-full">
                 <thead><tr className="border-b"><th className={thCls}>العميل</th><th className={thCls}>إجمالي المشتريات</th><th className={thCls}>المدفوع</th><th className={thCls}>المتبقي</th></tr></thead>
-                <tbody>{customersReport.topCustomers.map((c) => <tr key={c._id} className="border-b last:border-0"><td className={tdCls}>{c.name}</td><td className={tdCls}>{fmtMoney(c.total)}</td><td className={tdCls}>{fmtMoney(c.paid)}</td><td className={tdCls}>{c.remaining > 0 ? <span className="font-semibold text-destructive">{fmtMoney(c.remaining)}</span> : '—'}</td></tr>)}</tbody>
+                <tbody>{customersReport.topCustomers.map((c) => <tr key={c._id} className="border-b last:border-0"><td className={tdCls}>{c.name}</td><td className={tdCls}>{fmtMoney(c.total)}</td><td className={tdCls}>{fmtMoney(c.paid)}</td><td className={tdCls}>{c.remaining > 0 ? <span className="font-semibold text-destructive">{fmtMoney(c.remaining)}</span> : c.creditOwed > 0 ? <span className="font-semibold text-emerald-700">مستحق له: {fmtMoney(c.creditOwed)}</span> : '—'}</td></tr>)}</tbody>
               </table>
             )}
           </div>
